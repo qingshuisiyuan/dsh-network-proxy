@@ -1,3 +1,5 @@
+English | [简体中文](README.zh.md)
+
 # Network proxy
 
 A settings-page card for DeepSeek Harness. Open **Settings → Network proxy** to choose between **Don't use proxy**, **System**, and **Manual**.
