@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Network proxy",
+    "description": "Settings card for routing Harness traffic through an HTTP proxy. Changes apply after restart."
+  }
+}

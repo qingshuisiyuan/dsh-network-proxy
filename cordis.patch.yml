@@ -1,0 +1,4 @@
+- insert:
+    - id: network-proxy
+      name: '@local/dsh-network-proxy'
+      config: {}

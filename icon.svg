@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Network proxy">
+  <g fill="none" stroke="#2f6f8f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="18" cy="18" r="11"/>
+    <path d="M7 18h22M18 7c4 4 4 18 0 22M18 7c-4 4-4 18 0 22"/>
+  </g>
+  <path d="M18 8.5l4 4h-3v6h-2v-6h-3z" fill="#2f6f8f"/>
+</svg>
