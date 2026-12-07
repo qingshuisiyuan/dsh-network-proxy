@@ -37,6 +37,17 @@ window.__ModuleLoader__.load({
       error: 'Could not read proxy settings',
       missing: 'Proxy settings are not available in this profile',
       none: 'No proxy configured',
+      apiRouting: 'API routing',
+      apiProxyAll: 'API via proxy, others direct',
+      apiDirectAll: 'API direct, others via proxy',
+      apiHelp: 'Only available when System or Manual is selected. The first option sends key-configured API domains through the proxy and leaves all other traffic direct; the second keeps those API domains direct while other traffic follows the mode above. Bypass addresses always take priority. Restart DSH to apply.',
+      apiDomains: 'API domains (with keys):',
+      apiNoDomains: 'No API domains detected (no provider with a key configured).',
+      apiProxyAddr: 'Upstream proxy:',
+      localProxy: 'Local proxy:',
+      apiLayerOff: 'No proxy is selected above, so API routing is unavailable.',
+      apiNoteNoProxy: 'No proxy address configured; "All API requests through proxy" is inactive. Fill in a manual/system proxy first.',
+      apiNoteOverride: 'These API domains are listed as bypasses and stay direct (bypass takes priority):',
     }
     const zh = {
       nav: '网络代理',
@@ -69,6 +80,17 @@ window.__ModuleLoader__.load({
       error: '无法读取代理设置',
       missing: '当前配置中没有代理设置',
       none: '未配置代理',
+      apiRouting: 'API 路由',
+      apiProxyAll: 'API 走代理，其余直连',
+      apiDirectAll: 'API 直连，其余走代理',
+      apiHelp: '仅在「系统」或「手动」模式下可用。前者让已配置密钥的 API 域名经代理、其余流量直连；后者让这些 API 域名直连、其余流量遵循上方模式。例外地址始终优先。修改后需重启 DSH。',
+      apiDomains: 'API 域名（已配置密钥）：',
+      apiNoDomains: '未识别到 API 域名（没有已配置密钥的模型提供商）。',
+      apiProxyAddr: '上游代理：',
+      localProxy: '本地代理：',
+      apiLayerOff: '上方未选择代理，API 路由不可用。',
+      apiNoteNoProxy: '未配置代理地址，"api全部走代理"未生效。请先在手动/系统代理中填写代理地址。',
+      apiNoteOverride: '这些 API 域名在例外列表中，保持直连（例外优先）：',
     }
 
     function Panel({ t, api }) {
@@ -120,18 +142,36 @@ window.__ModuleLoader__.load({
         }
       }, [readView, say, t])
 
-      useEffect(() => { void refresh() }, [refresh])
+      useEffect(() => {
+        void refresh()
+        // The host writes discovered API domains ~150ms after boot; pick them up.
+        const timer = setTimeout(() => { void refresh() }, 800)
+        return () => clearTimeout(timer)
+      }, [refresh])
 
       const mutate = useCallback(async (patch) => {
-        const ops = Object.keys(patch).map(key => ({ op: 'set', path: [key], value: patch[key] }))
-        const response = await api.mutate(NS, ops, revisionRef.current)
-        if (!response.ok) {
-          say(response.error?.message ?? t('error'), 'error')
-          return false
+        const send = async (retry) => {
+          const ops = Object.keys(patch).map(key => ({ op: 'set', path: [key], value: patch[key] }))
+          const response = await api.mutate(NS, ops, revisionRef.current)
+          if (!response.ok) {
+            const message = response.error?.message ?? ''
+            // The host writes derived fields on refresh, which can bump the
+            // revision between our read and this write. Re-read and retry once.
+            if (retry && /changed since it was read|revision/i.test(message)) {
+              try {
+                const view = await readView()
+                if (view !== undefined) revisionRef.current = view.revision
+              } catch { /* retry with the revision we have */ }
+              return send(false)
+            }
+            say(message || t('error'), 'error')
+            return false
+          }
+          revisionRef.current = response.value?.revision ?? revisionRef.current
+          return true
         }
-        revisionRef.current = response.value?.revision ?? revisionRef.current
-        return true
-      }, [api, say, t])
+        return send(true)
+      }, [api, readView, say, t])
 
       const selectMode = useCallback(async (event) => {
         const mode = event.target.value
@@ -161,6 +201,16 @@ window.__ModuleLoader__.load({
         }
         setBusy(false)
       }, [draftExtra, mutate, say, t])
+
+      const toggleApiRouting = useCallback(async (value) => {
+        const next = (values.apiRouting ?? 'default') === value ? 'default' : value
+        setBusy(true)
+        if (await mutate({ apiRouting: next })) {
+          setValues(current => ({ ...current, apiRouting: next }))
+          say(t('saved'), 'success')
+        }
+        setBusy(false)
+      }, [mutate, say, t, values.apiRouting])
 
       const testConnection = useCallback(async () => {
         if (!validProxy(draftProxy)) { say(t('invalid'), 'error'); return }
@@ -194,6 +244,11 @@ window.__ModuleLoader__.load({
       }, [draftExceptions, draftExtra, draftProxy, mutate, readView, refresh, say, t])
 
       const mode = values.mode ?? 'off'
+      const apiRouting = values.apiRouting ?? 'default'
+      const apiDomains = values.apiDomains ?? ''
+      const apiProxyAddress = values.apiProxyAddress ?? ''
+      const localProxy = values.localProxy ?? ''
+      const apiRoutingNote = values.apiRoutingNote ?? ''
       const envOverride = values.envOverride ?? ''
       const systemProxy = values.systemProxy ?? ''
       const systemExceptions = values.systemExceptions ?? ''
@@ -226,6 +281,8 @@ window.__ModuleLoader__.load({
 .np-feedback.np-success{color:var(--dsw-alias-state-success-primary)}
 .np-warn{margin:12px 0 0;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-state-warn-primary)}
 .np-note{margin:12px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px}
+.np-check{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer}
+.np-check input{margin:0;cursor:pointer}
 `),
         h('div', { className: 'np-card' },
           h('div', { className: 'np-head' },
@@ -283,6 +340,31 @@ window.__ModuleLoader__.load({
             h('div', { className: 'np-actions' },
               h('button', { className: 'np-button', disabled: busy, onClick: saveExtra }, t('saveBypass')),
             ),
+          ),
+          h('div', { className: 'np-row' },
+            h('label', { className: 'np-label' }, t('apiRouting')),
+            h('label', { className: 'np-check' },
+              h('input', {
+                type: 'checkbox', checked: apiRouting === 'proxy', disabled: busy || mode === 'off',
+                onChange: () => toggleApiRouting('proxy'),
+              }),
+              ' ', t('apiProxyAll'),
+            ),
+            h('label', { className: 'np-check' },
+              h('input', {
+                type: 'checkbox', checked: apiRouting === 'direct', disabled: busy || mode === 'off',
+                onChange: () => toggleApiRouting('direct'),
+              }),
+              ' ', t('apiDirectAll'),
+            ),
+            h('p', { className: 'np-note' }, t('apiHelp')),
+            mode === 'off' && h('p', { className: 'np-warn', role: 'status' }, t('apiLayerOff')),
+            h('p', { className: 'np-note' }, apiDomains === '' ? t('apiNoDomains') : `${t('apiDomains')} ${apiDomains}`),
+            apiRouting === 'proxy' && apiProxyAddress !== '' && h('p', { className: 'np-note' }, `${t('apiProxyAddr')} ${apiProxyAddress}`),
+            apiRouting === 'proxy' && localProxy !== '' && h('p', { className: 'np-note' }, `${t('localProxy')} ${localProxy}`),
+            apiRoutingNote === 'no-proxy' && h('p', { className: 'np-warn', role: 'status' }, t('apiNoteNoProxy')),
+            apiRoutingNote.startsWith('overridden:') && h('p', { className: 'np-warn', role: 'status' },
+              `${t('apiNoteOverride')} ${apiRoutingNote.slice('overridden:'.length)}`),
           ),
           envOverride !== '' && h('p', { className: 'np-warn', role: 'status' },
             t('envOverride'), ' ', envOverride),
